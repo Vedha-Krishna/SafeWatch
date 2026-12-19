@@ -25,7 +25,7 @@ const SG_BOUNDS = new LatLngBounds([1.16, 103.6], [1.48, 104.1]);
 const SG_MIN_ZOOM = 12;
 const SG_MAX_ZOOM = 18;
 
-type MapStyleId = "voyager" | "dark_matter" | "positron" | "satellite";
+type MapStyleId = "osm" | "satellite";
 interface MapStyle {
   id: MapStyleId;
   label: string;
@@ -33,28 +33,19 @@ interface MapStyle {
   attribution: string;
 }
 
+// CARTO's basemaps (Voyager, Dark Matter, Positron) now require an API key and
+// serve "API KEY REQUIRED" placeholder images without one, so we use
+// OpenStreetMap, which needs no key.
+const OSM_TILES: MapStyle = {
+  id: "osm",
+  label: "OpenStreetMap",
+  url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+  attribution:
+    '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+};
+
 const MAP_STYLES: MapStyle[] = [
-  {
-    id: "voyager",
-    label: "Voyager",
-    url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
-    attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-  },
-  {
-    id: "dark_matter",
-    label: "Dark Matter",
-    url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-    attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-  },
-  {
-    id: "positron",
-    label: "Positron",
-    url: "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
-    attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-  },
+  OSM_TILES,
   {
     id: "satellite",
     label: "Satellite",
@@ -66,13 +57,7 @@ const MAP_STYLES: MapStyle[] = [
 
 // Used automatically when the selected style's tile server can't be reached,
 // so the map never silently renders as an empty dark background.
-const FALLBACK_TILES: MapStyle = {
-  id: "voyager",
-  label: "OpenStreetMap",
-  url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-  attribution:
-    '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-};
+const FALLBACK_TILES = OSM_TILES;
 
 // A provider is treated as down when this many tiles fail before any succeed.
 const TILE_FAIL_THRESHOLD = 6;
@@ -126,7 +111,7 @@ export default function MapView() {
   const { selectedIncidentId, selectIncident, flyTo } = useStore();
   const logsOpen    = useStore((s) => s.agentLogsOpen);
   const setLogsOpen = useStore((s) => s.setAgentLogsOpen);
-  const [styleId, setStyleId] = useState<MapStyleId>("voyager");
+  const [styleId, setStyleId] = useState<MapStyleId>("osm");
   const [styleMenuOpen, setStyleMenuOpen] = useState(false);
   const [hoveredArea, setHoveredArea] = useState<string | null>(null);
   const [openArea, setOpenArea] = useState<string | null>(null);
