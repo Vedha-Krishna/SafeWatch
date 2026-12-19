@@ -178,6 +178,7 @@ export default function MapView() {
             <TileLayer
               key={tileSource.url}
               url={tileSource.url}
+              className={tileSource.id === "osm" ? "safewatch-tiles-dark" : undefined}
               attribution={tileSource.attribution}
               eventHandlers={{
                 tileload: () => markTileResult(tileSource.url, true),

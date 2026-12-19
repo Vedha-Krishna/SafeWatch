@@ -262,6 +262,19 @@
 
 .safewatch-marker { filter: drop-shadow(0 0 6px currentColor); }
 
+/* Dark street map: OpenStreetMap tiles recoloured to match the app.
+   Tune the look with these variables. */
+:root {
+  --map-brightness: 0.92;
+  --map-contrast: 0.9;
+  --map-saturate: 0.35;
+  --map-hue: 180deg;
+}
+.safewatch-tiles-dark {
+  filter: invert(1) hue-rotate(var(--map-hue)) brightness(var(--map-brightness))
+    contrast(var(--map-contrast)) saturate(var(--map-saturate));
+}
+
 .leaflet-container {
   background: #0a0e17 !important;
   font-family: var(--app-font-sans);
