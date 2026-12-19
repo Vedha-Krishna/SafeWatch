@@ -64,6 +64,19 @@ const MAP_STYLES: MapStyle[] = [
   },
 ];
 
+// Used automatically when the selected style's tile server can't be reached,
+// so the map never silently renders as an empty dark background.
+const FALLBACK_TILES: MapStyle = {
+  id: "voyager",
+  label: "OpenStreetMap",
+  url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+  attribution:
+    '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+};
+
+// A provider is treated as down when this many tiles fail before any succeed.
+const TILE_FAIL_THRESHOLD = 6;
+
 // Heat ramp by incident count per area
 interface HeatStop {
   fill: string;
@@ -119,6 +132,24 @@ export default function MapView() {
   const [openArea, setOpenArea] = useState<string | null>(null);
   const activeStyle = MAP_STYLES.find((s) => s.id === styleId) ?? MAP_STYLES[0];
 
+  // Tile-provider fallback: if the chosen provider fails, try the next one.
+  const [failedTileUrls, setFailedTileUrls] = useState<string[]>([]);
+  const tileHealth = useRef<Record<string, { loaded: number; errors: number }>>({});
+  const tileSource =
+    [activeStyle, FALLBACK_TILES].find((t) => !failedTileUrls.includes(t.url)) ?? null;
+  const markTileResult = (url: string, ok: boolean) => {
+    const h = (tileHealth.current[url] ??= { loaded: 0, errors: 0 });
+    if (ok) {
+      h.loaded++;
+      return;
+    }
+    h.errors++;
+    if (h.loaded === 0 && h.errors === TILE_FAIL_THRESHOLD) {
+      console.warn(`Map tiles failed to load from ${url}; switching provider.`);
+      setFailedTileUrls((f) => (f.includes(url) ? f : [...f, url]));
+    }
+  };
+
   const { areas, unmatched } = useAreaAggregates(incidents);
 
   // Clear stale hover when the detail panel closes
@@ -158,11 +189,17 @@ export default function MapView() {
           className="w-full h-full bg-[#0a0e17]"
           style={{ height: "100%", width: "100%" }}
         >
-          <TileLayer
-            key={activeStyle.id}
-            url={activeStyle.url}
-            attribution={activeStyle.attribution}
-          />
+          {tileSource && (
+            <TileLayer
+              key={tileSource.url}
+              url={tileSource.url}
+              attribution={tileSource.attribution}
+              eventHandlers={{
+                tileload: () => markTileResult(tileSource.url, true),
+                tileerror: () => markTileResult(tileSource.url, false),
+              }}
+            />
+          )}
           <FlyController />
 
           {/* Polygon outline for the area currently hovered or open */}
@@ -213,6 +250,17 @@ export default function MapView() {
 
       <div className="safewatch-vignette pointer-events-none absolute inset-0" />
 
+      {tileSource !== activeStyle && (
+        <div
+          role="status"
+          className="absolute bottom-14 sm:bottom-3 left-1/2 -translate-x-1/2 z-[1000] safewatch-glass-panel rounded-full px-3 py-1.5 text-[10px] font-mono text-amber-300 whitespace-nowrap"
+        >
+          {tileSource
+            ? `${activeStyle.label} map unavailable, showing ${tileSource.label}`
+            : "Map tiles couldn't load. Check your connection or ad blocker."}
+        </div>
+      )}
+
       <div className="absolute top-[7.25rem] sm:top-16 left-2 sm:left-3 z-[1000] flex flex-col gap-2">
         <RecenterStandalone onRecenter={handleRecenter} />
         <div className="relative">
@@ -233,6 +281,8 @@ export default function MapView() {
                   key={s.id}
                   onClick={() => {
                     setStyleId(s.id);
+                    setFailedTileUrls([]);
+                    tileHealth.current = {};
                     setStyleMenuOpen(false);
                   }}
                   className={`w-full text-left text-xs font-mono px-2.5 py-1.5 rounded transition-colors ${
