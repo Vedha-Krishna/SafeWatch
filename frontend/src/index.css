@@ -275,6 +275,15 @@
     contrast(var(--map-contrast)) saturate(var(--map-saturate));
 }
 
+/* Satellite imagery: dimmed a little so the glass panels and pins stand out,
+   but kept sharp (no blur, full contrast). */
+.safewatch-tiles-satellite {
+  filter: brightness(0.78) saturate(0.95) contrast(1.05);
+}
+.safewatch-tiles-labels {
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9));
+}
+
 .leaflet-container {
   background: #0a0e17 !important;
   font-family: var(--app-font-sans);
@@ -365,6 +374,12 @@
 .safewatch-control-btn:hover {
   background: rgba(20, 25, 38, 0.7);
   border-color: rgba(255, 255, 255, 0.12);
+}
+.safewatch-control-btn.is-round {
+  border-radius: 999px;
+  width: 40px;
+  height: 40px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
 }
 .safewatch-control-btn.is-active {
   background: rgba(59, 130, 246, 0.15);
@@ -676,4 +691,67 @@
   .leaflet-tooltip.safewatch-tooltip {
     display: none;
   }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Chip pin — one per planning area: severity dot, name, count
+   ───────────────────────────────────────────────────────────── */
+.safewatch-chip-pin {
+  position: relative;
+  width: 0;
+  height: 0;
+}
+.safewatch-chip-pin-anchor {
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f8fafc;
+  box-shadow: 0 0 0 2px rgba(10, 14, 23, 0.8);
+}
+.safewatch-chip-pin-chip {
+  position: absolute;
+  left: 0;
+  bottom: 10px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 10px 0 9px;
+  white-space: nowrap;
+  border-radius: 999px;
+  background: rgba(8, 11, 18, 0.72);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  color: #f8fafc;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+.safewatch-chip-pin-chip:hover {
+  border-color: rgba(255, 255, 255, 0.75);
+  background: rgba(30, 41, 59, 0.9);
+}
+.safewatch-chip-pin-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--sev);
+  box-shadow: 0 0 6px var(--sev);
+}
+.safewatch-chip-pin-label {
+  font-family: var(--app-font-sans);
+  font-size: 12px;
+  font-weight: 500;
+}
+.safewatch-chip-pin-count {
+  font-family: var(--app-font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  padding-left: 7px;
+  border-left: 1px solid rgba(255, 255, 255, 0.15);
 }

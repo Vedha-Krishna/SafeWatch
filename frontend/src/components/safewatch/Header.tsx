@@ -25,6 +25,9 @@ export default function Header() {
   const filtered = useFilteredIncidents();
   const counts = severityCounts(filtered);
   const { incidents, crimeType, timeRange, setCrimeType, setTimeRange } = useStore();
+  const agentLogs = useStore((s) => s.agentLogs);
+  const agentLogsOpen = useStore((s) => s.agentLogsOpen);
+  const setAgentLogsOpen = useStore((s) => s.setAgentLogsOpen);
   const shownTotal = filtered.length;
   const loadedTotal = incidents.length;
   const isNarrowed = shownTotal !== loadedTotal;
@@ -87,6 +90,23 @@ export default function Header() {
             <Dot color="#22c55e" count={counts.low} label="Low" />
           </div>
         </div>
+
+        {/* AI decision log: opens the panel with every post the AI read */}
+        <button
+          onClick={() => setAgentLogsOpen(!agentLogsOpen)}
+          className={`safewatch-glass-panel rounded-full px-3 sm:px-3.5 flex items-center gap-2 pointer-events-auto h-10 sm:h-9 shrink-0 font-mono text-[10px] uppercase tracking-wider transition-colors ${
+            agentLogsOpen ? "text-white" : "text-indigo-100 hover:text-white"
+          }`}
+          style={{ borderColor: "rgba(165,180,252,0.35)" }}
+          aria-label="Open AI decision log"
+          title="AI decision log"
+        >
+          <span className="font-bold text-indigo-300">&gt;_</span>
+          <span className="hidden sm:inline">AI decision log</span>
+          <span className="rounded-full bg-indigo-300/15 text-indigo-200 px-1.5 py-px tabular-nums">
+            {agentLogs.length}
+          </span>
+        </button>
       </div>
 
       {/* Filters pushed to right on wide, full-width on narrow */}

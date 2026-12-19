@@ -31,6 +31,11 @@ interface MapStyle {
   label: string;
   url: string;
   attribution: string;
+  // Fetch one zoom level deeper on high-DPI screens so tiles stay sharp.
+  // Only for imagery: on street maps it would also shrink the labels.
+  retina?: boolean;
+  // Optional place-name layer drawn on top of the base tiles.
+  labelsUrl?: string;
 }
 
 // CARTO's basemaps (Voyager, Dark Matter, Positron) now require an API key and
@@ -38,22 +43,26 @@ interface MapStyle {
 // OpenStreetMap, which needs no key.
 const OSM_TILES: MapStyle = {
   id: "osm",
-  label: "OpenStreetMap",
+  label: "Street map (dark)",
   url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
   attribution:
     '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
 };
 
-const MAP_STYLES: MapStyle[] = [
-  OSM_TILES,
-  {
-    id: "satellite",
-    label: "Satellite",
-    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-    attribution:
-      "Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics",
-  },
-];
+const SATELLITE_TILES: MapStyle = {
+  id: "satellite",
+  label: "Satellite (HD)",
+  url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+  attribution:
+    "Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics",
+  retina: true,
+  labelsUrl:
+    "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+};
+
+// Satellite is the default: sharp, real-looking imagery. If it can't load,
+// the map falls back to the dark street map below.
+const MAP_STYLES: MapStyle[] = [SATELLITE_TILES, OSM_TILES];
 
 // Used automatically when the selected style's tile server can't be reached,
 // so the map never silently renders as an empty dark background.
@@ -109,9 +118,7 @@ function FlyController() {
 export default function MapView() {
   const incidents = useFilteredIncidents();
   const { selectedIncidentId, selectIncident, flyTo } = useStore();
-  const logsOpen    = useStore((s) => s.agentLogsOpen);
-  const setLogsOpen = useStore((s) => s.setAgentLogsOpen);
-  const [styleId, setStyleId] = useState<MapStyleId>("osm");
+  const [styleId, setStyleId] = useState<MapStyleId>("satellite");
   const [styleMenuOpen, setStyleMenuOpen] = useState(false);
   const [hoveredArea, setHoveredArea] = useState<string | null>(null);
   const [openArea, setOpenArea] = useState<string | null>(null);
@@ -178,12 +185,22 @@ export default function MapView() {
             <TileLayer
               key={tileSource.url}
               url={tileSource.url}
-              className={tileSource.id === "osm" ? "safewatch-tiles-dark" : undefined}
+              className={tileSource.id === "osm" ? "safewatch-tiles-dark" : "safewatch-tiles-satellite"}
               attribution={tileSource.attribution}
+              detectRetina={tileSource.retina ?? false}
+              maxNativeZoom={19}
               eventHandlers={{
                 tileload: () => markTileResult(tileSource.url, true),
                 tileerror: () => markTileResult(tileSource.url, false),
               }}
+            />
+          )}
+          {tileSource?.labelsUrl && (
+            <TileLayer
+              key={tileSource.labelsUrl}
+              url={tileSource.labelsUrl}
+              className="safewatch-tiles-labels"
+              maxNativeZoom={19}
             />
           )}
           <FlyController />
@@ -247,18 +264,20 @@ export default function MapView() {
         </div>
       )}
 
-      <div className="absolute top-[7.25rem] sm:top-16 left-2 sm:left-3 z-[1000] flex flex-col gap-2">
+      {/* Map controls: round buttons, bottom-right beside the incidents panel */}
+      <div className="absolute top-[7.25rem] left-2 sm:top-auto sm:left-auto sm:right-[332px] sm:bottom-16 z-[1000] flex flex-col gap-2">
         <RecenterStandalone onRecenter={handleRecenter} />
         <div className="relative">
           <button
             onClick={() => setStyleMenuOpen((v) => !v)}
-            className={`safewatch-control-btn ${styleMenuOpen ? "is-active" : ""}`}
+            className={`safewatch-control-btn is-round ${styleMenuOpen ? "is-active" : ""}`}
             title="Change map style"
+            aria-label="Change map style"
           >
             <MapIcon className="w-4 h-4" />
           </button>
           {styleMenuOpen && (
-            <div className="absolute left-12 top-0 z-[1100] safewatch-glass-panel rounded-lg p-1.5 min-w-[160px]">
+            <div className="absolute left-12 top-0 sm:left-auto sm:top-auto sm:right-12 sm:bottom-0 z-[1100] safewatch-glass-panel rounded-lg p-1.5 min-w-[160px]">
               <div className="text-[10px] font-mono uppercase tracking-wider text-slate-500 px-2 py-1">
                 Map Style
               </div>
@@ -283,15 +302,6 @@ export default function MapView() {
             </div>
           )}
         </div>
-
-        <button
-          onClick={() => setLogsOpen(!logsOpen)}
-          className={`safewatch-control-btn ${logsOpen ? "is-active" : ""}`}
-          title="Show agent logs"
-          aria-label="Show agent logs"
-        >
-          <span className="font-mono text-sm leading-none">&gt;_</span>
-        </button>
 
         <AgentLogsPanel />
       </div>
@@ -325,8 +335,9 @@ function RecenterStandalone({ onRecenter }: { onRecenter: () => void }) {
   return (
     <button
       onClick={onRecenter}
-      className="safewatch-control-btn"
+      className="safewatch-control-btn is-round"
       title="Recenter on Singapore"
+      aria-label="Recenter on Singapore"
     >
       <Crosshair className="w-4 h-4" />
     </button>
@@ -413,27 +424,32 @@ function AreaPin({
   const markerRef = useRef<LeafletMarker | null>(null);
   const count = area.incidents.length;
   const heat = getHeat(count);
-  // Pin grows a bit with count, capped
-  const size = Math.min(28 + Math.log2(count) * 6, 52);
-  const ringSize = size + 14;
+  // Chip pin: worst severity dot, area name, report count. It sits just
+  // above a small white dot that marks the exact spot.
+  const worst =
+    SEVERITY_ORDER.find((sev) => area.incidents.some((inc) => inc.severity === sev)) ?? "low";
+  const sevColor = SEVERITY_COLOR[worst];
+  const label = prettyAreaName(area.areaName);
+  const ringSize = 44; // how far above the spot the tooltip and popup open
 
   const icon = useMemo(
     () =>
       divIcon({
         className: "safewatch-area-pin-wrap",
         html: `
-          <div class="safewatch-area-pin"
-               style="--pin-size:${size}px;--ring-size:${ringSize}px;--pin-fill:${heat.fill};--pin-glow:${heat.glow};--pin-ring:${heat.ring};--pin-bounce:${heat.bounce}s;">
-            <div class="safewatch-area-pin-ring"></div>
-            <div class="safewatch-area-pin-disc">
-              <span class="safewatch-area-pin-count">${count}</span>
+          <div class="safewatch-chip-pin" style="--sev:${sevColor}">
+            <span class="safewatch-chip-pin-anchor"></span>
+            <div class="safewatch-chip-pin-chip" role="button" aria-label="${escapeHtml(label)}, ${count} reports">
+              <span class="safewatch-chip-pin-dot"></span>
+              <span class="safewatch-chip-pin-label">${escapeHtml(label)}</span>
+              <span class="safewatch-chip-pin-count">${count}</span>
             </div>
           </div>
         `,
-        iconSize: [ringSize, ringSize],
-        iconAnchor: [ringSize / 2, ringSize / 2],
+        iconSize: [0, 0],
+        iconAnchor: [0, 0],
       }),
-    [count, size, ringSize, heat.fill, heat.glow, heat.ring, heat.bounce],
+    [count, sevColor, label],
   );
 
   return (
@@ -458,7 +474,7 @@ function AreaPin({
           that's also re-rendering. */}
       <Tooltip
         direction="top"
-        offset={[0, -ringSize / 2]}
+        offset={[0, -ringSize]}
         opacity={1}
         className="safewatch-tooltip"
       >
@@ -515,7 +531,7 @@ function AreaPin({
       {/* Click popup — interactive list */}
       <Popup
         className="safewatch-popup"
-        offset={[0, -ringSize / 2 + 4]}
+        offset={[0, -ringSize + 4]}
         closeButton={false}
         autoPan
         eventHandlers={{ remove: onClose }}
@@ -835,4 +851,14 @@ function PolygonOutline({
       }}
     />
   );
+}
+
+const SEVERITY_ORDER = ["critical", "high", "medium", "low"] as const;
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
